@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>PRO PROGRESS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Пуленепробиваемая загрузка библиотек напрямую -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  
+  <!-- Firebase (Compat API для работы без сборщика) -->
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore-compat.js"></script>
+
+  <style>
+    body { background-color: #0f172a; color: #e2e8f0; font-family: ui-sans-serif, system-ui, sans-serif; }
+    input[type=number]::-webkit-inner-spin-button, 
+    input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+    const { createRoot } = ReactDOM;
+
+    // Твои ключи Firebase
+    const firebaseConfig = {
+      apiKey: "AIzaSyB8iUaalkyIf8Y4WsZ61p4bdvr111Jxsog",
+      authDomain: "slava-workout.firebaseapp.com",
+      projectId: "slava-workout",
+      storageBucket: "slava-workout.firebasestorage.app",
+      messagingSenderId: "202558925044",
+      appId: "1:202558925044:web:4154ec66589fb39d8416a1",
+      measurementId: "G-Q0MECZYRE2"
+    };
+
+    // Инициализация
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    const TEMPLATES = {
+      A: [
+        { name: 'Жим штанги', defaultWeight: 60, sets: [7, 7, 7, 7] },
+        { name: 'Разгибания ног', defaultWeight: 75, sets: [12, 12, 12, 12] },
+        { name: 'Сгибания ног', defaultWeight: 55, sets: [12, 12, 12, 12] },
+        { name: 'Гравитрон (парал.)', defaultWeight: -20, sets: [8, 8, 8, 8] },
+        { name: 'Брусья', defaultWeight: 0, sets: [10, 10, 10, 10] },
+        { name: 'Бабочка в тренажере', defaultWeight: 50, sets: [12, 12, 12, 12] },
+        { name: 'Молотки', defaultWeight: 18, sets: [10, 10, 10, 10] },
+        { name: 'Трицепс (блок)', defaultWeight: 30, sets: [12, 12, 12, 12] },
+      ],
+      B: [
+        { name: 'Жим гантелей 30°', defaultWeight: 26, sets: [10, 10, 10, 10] },
+        { name: 'Тяга гантели', defaultWeight: 24, sets: [10, 10, 10, 10] },
+        { name: 'Жим гантелей сидя', defaultWeight: 16, sets: [10, 10, 10, 8] },
+        { name: 'Обр. бабочка', defaultWeight: 32, sets: [15, 15, 15, 15] },
+        { name: 'Жим ногами', defaultWeight: 100, sets: [12, 12, 12] },
+        { name: 'Икры', defaultWeight: 60, sets: [15, 15, 15, 15] },
+        { name: 'Скамья Скотта', defaultWeight: 35, sets: [9, 9, 9, 8] },
+        { name: 'Трицепс (канат)', defaultWeight: 30, sets: [10, 10, 10, 10] },
+      ]
+    };
+
+    const Icons = {
+      Activity: () => <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>,
+      Calendar: () => <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>,
+      Dumbbell: () => <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"><path d="M14.4 14.4 9.6 9.6M18.65 21.35l-9-9M21.35 18.65l-9-9M2.65 2.65l9 9M5.35 5.35l9 9M9.6 14.4l4.8-4.8"></path></svg>,
+      Chart: () => <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>,
+      Save: () => <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+    };
+
+    const SvgAreaChart = ({ data }) => {
+      if (data.length < 2) return <div className="text-slate-500 text-sm mt-4 text-center">Сделай еще тренировку для графика</div>;
+      
+      const volumes = data.map(d => d.volume);
+      const max = Math.max(...volumes);
+      const min = Math.min(...volumes) * 0.8;
+      const range = max - min || 1;
+
+      const points = data.map((d, i) => {
+        const x = (i / (data.length - 1)) * 100;
+        const y = 100 - (((d.volume - min) / range) * 100);
+        return `${x},${y}`;
+      }).join(' ');
+
+      const areaPoints = `0,100 ${points} 100,100`;
+
+      return (
+        <div className="h-28 w-full mt-4 relative group">
+           <svg className="w-full h-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+             <defs>
+               <linearGradient id="areaGlowBlue" x1="0" x2="0" y1="0" y2="1">
+                 <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.3"/>
+                 <stop offset="100%" stopColor="#3b82f6" stopOpacity="0"/>
+               </linearGradient>
+             </defs>
+             <polygon points={areaPoints} fill="url(#areaGlowBlue)" />
+             <polyline points={points} fill="none" stroke="#3b82f6" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+             {data.map((d, i) => {
+               const x = (i / (data.length - 1)) * 100;
+               const y = 100 - (((d.volume - min) / range) * 100);
+               return (
+                 <g key={i} className="hover:z-10">
+                   <circle cx={x} cy={y} r="2" fill="#1e293b" stroke="#60a5fa" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+                   <text x={x} y={y - 8} fontSize="6" fill="#94a3b8" textAnchor="middle" opacity="0" className="group-hover:opacity-100 transition-opacity">
+                     {d.volume}
+                   </text>
+                 </g>
+               );
+             })}
+           </svg>
+        </div>
+      );
+    };
+
+    function App() {
+      const [user, setUser] = useState(null);
+      const [activeTab, setActiveTab] = useState('workout');
+      const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+      const [workoutType, setWorkoutType] = useState('A');
+      const [currentWorkout, setCurrentWorkout] = useState([]);
+      const [history, setHistory] = useState([]);
+      const [isSaving, setIsSaving] = useState(false);
+      const [saveMessage, setSaveMessage] = useState('');
+
+      useEffect(() => {
+        auth.signInAnonymously().catch(err => console.error(err));
+        const unsubscribe = auth.onAuthStateChanged(setUser);
+        return () => unsubscribe();
+      }, []);
+
+      useEffect(() => {
+        if (!user) return;
+        const workoutsRef = db.collection('users').doc(user.uid).collection('workouts');
+        const unsubscribe = workoutsRef.onSnapshot((snapshot) => {
+          const docs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+          docs.sort((a, b) => new Date(a.date) - new Date(b.date));
+          setHistory(docs);
+        }, (error) => console.error("Ошибка базы:", error));
+
+        return () => unsubscribe();
+      }, [user]);
+
+      useEffect(() => {
+        const existingWorkout = history.find(h => h.date === selectedDate && h.type === workoutType);
+        if (existingWorkout) {
+          setCurrentWorkout(existingWorkout.exercises);
+        } else {
+          setCurrentWorkout(JSON.parse(JSON.stringify(TEMPLATES[workoutType])));
+        }
+      }, [selectedDate, workoutType, history]);
+
+      const handleUpdateSet = (exIdx, setIdx, value) => {
+        const updated = [...currentWorkout];
+        updated[exIdx].sets[setIdx] = value === '' ? 0 : parseInt(value, 10);
+        setCurrentWorkout(updated);
+      };
+
+      const handleUpdateWeight = (exIdx, value) => {
+        const updated = [...currentWorkout];
+        updated[exIdx].defaultWeight = value === '' ? 0 : parseFloat(value);
+        setCurrentWorkout(updated);
+      };
+
+      const handleSave = async () => {
+        if (!user) return;
+        setIsSaving(true);
+        setSaveMessage('');
+        try {
+          const docId = `${selectedDate}-${workoutType}`;
+          const docRef = db.collection('users').doc(user.uid).collection('workouts').doc(docId);
+          await docRef.set({
+            date: selectedDate,
+            type: workoutType,
+            exercises: currentWorkout,
+            timestamp: new Date().getTime()
+          });
+          setSaveMessage('Сохранено!');
+          setTimeout(() => setSaveMessage(''), 2500);
+        } catch (error) {
+          console.error(error);
+          setSaveMessage('Ошибка!');
+          setTimeout(() => setSaveMessage(''), 2500);
+        } finally {
+          setIsSaving(false);
+        }
+      };
+
+      const { macroStats, exerciseStats } = useMemo(() => {
+        let totalWorkouts = history.length;
+        let totalTonnage = 0;
+        const exStats = {};
+
+        history.forEach(session => {
+          session.exercises.forEach(ex => {
+            const volume = ex.sets.reduce((sum, reps) => sum + (reps * ex.defaultWeight), 0);
+            totalTonnage += Math.abs(volume);
+            if (!exStats[ex.name]) exStats[ex.name] = [];
+            exStats[ex.name].push({ date: session.date, volume: Math.abs(volume) });
+          });
+        });
+
+        Object.keys(exStats).forEach(key => {
+          const data = exStats[key];
+          let trend = 0;
+          if (data.length >= 2) {
+            const current = data[data.length - 1].volume;
+            const previous = data[data.length - 2].volume;
+            if (previous > 0) trend = (((current - previous) / previous) * 100).toFixed(1);
+          }
+          exStats[key] = { data, trend };
+        });
+
+        return {
+          macroStats: {
+            totalWorkouts,
+            totalTonnage,
+            avgTonnage: totalWorkouts ? Math.round(totalTonnage / totalWorkouts) : 0
+          },
+          exerciseStats: exStats
+        };
+      }, [history]);
+
+      if (!user) {
+        return (
+          <div className="min-h-screen flex flex-col items-center justify-center bg-slate-900 text-white p-4">
+            <div className="animate-pulse flex flex-col items-center">
+              <Icons.Activity />
+              <p className="mt-4 text-slate-400">Синхронизация профиля...</p>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="min-h-screen bg-slate-900 text-slate-100 font-sans pb-24 selection:bg-blue-500/30">
+          <header className="bg-slate-800 border-b border-slate-700 p-4 sticky top-0 z-10 shadow-lg">
+            <div className="max-w-3xl mx-auto flex justify-between items-center">
+              <h1 className="text-xl font-bold flex items-center gap-2 text-blue-400 tracking-tight">
+                <Icons.Activity />
+                База | Детали
+              </h1>
+              <div className="flex bg-slate-900 rounded-lg p-1 border border-slate-700">
+                <button onClick={() => setActiveTab('workout')} className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'workout' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>Дневник</button>
+                <button onClick={() => setActiveTab('analytics')} className={`px-4 py-1.5 rounded-md text-sm font-medium transition-all ${activeTab === 'analytics' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>Прогресс</button>
+              </div>
+            </div>
+          </header>
+
+          <main className="max-w-3xl mx-auto p-4 mt-2">
+            {activeTab === 'workout' ? (
+              <div className="space-y-6">
+                <div className="bg-slate-800 rounded-xl p-4 border border-slate-700 flex flex-col sm:flex-row gap-4 justify-between items-center">
+                  <div className="flex items-center gap-3 w-full sm:w-auto bg-slate-900 px-3 py-2 rounded-lg border border-slate-700">
+                    <span className="text-slate-400"><Icons.Calendar /></span>
+                    <input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="bg-transparent border-none text-white focus:ring-0 w-full outline-none" />
+                  </div>
+                  <div className="flex gap-2 w-full sm:w-auto">
+                    <button onClick={() => setWorkoutType('A')} className={`flex-1 sm:flex-none px-6 py-2.5 rounded-lg font-bold transition-all ${workoutType === 'A' ? 'bg-indigo-600 text-white shadow-lg' : 'bg-slate-700 text-slate-400 hover:bg-slate-600'}`}>Тренировка А</button>
+                    <button onClick={() => setWorkoutType('B')} className={`flex-1 sm:flex-none px-6 py-2.5 rounded-lg font-bold transition-all ${workoutType === 'B' ? 'bg-indigo-600 text-white shadow-lg' : 'bg-slate-700 text-slate-400 hover:bg-slate-600'}`}>Тренировка Б</button>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  {currentWorkout.map((exercise, exIdx) => (
+                    <div key={exIdx} className="bg-slate-800 rounded-xl p-5 border border-slate-700 shadow-sm">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-5 gap-3">
+                        <h3 className="text-lg font-bold flex items-center gap-2 text-slate-200">
+                          <span className="text-blue-400"><Icons.Dumbbell /></span>
+                          {exercise.name}
+                        </h3>
+                        <div className="flex items-center gap-3 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-700">
+                          <label className="text-sm text-slate-400 font-medium">Вес (кг):</label>
+                          <input type="number" value={exercise.defaultWeight} onChange={(e) => handleUpdateWeight(exIdx, e.target.value)} className="bg-transparent w-16 text-right text-white font-bold text-lg focus:outline-none" />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-4 gap-3">
+                        {exercise.sets.map((reps, setIdx) => (
+                          <div key={setIdx} className="flex flex-col items-center bg-slate-900 rounded-lg p-2 border border-slate-700 focus-within:border-blue-500 transition-colors">
+                            <span className="text-[10px] uppercase tracking-wider text-slate-500 mb-1 font-bold">Сет {setIdx + 1}</span>
+                            <input type="number" value={reps} onChange={(e) => handleUpdateSet(exIdx, setIdx, e.target.value)} className="w-full bg-transparent text-center text-xl font-bold text-white focus:outline-none" />
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="fixed bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-slate-900 via-slate-900 to-transparent">
+                  <div className="max-w-3xl mx-auto">
+                    <button onClick={handleSave} disabled={isSaving} className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all active:scale-[0.98] border border-blue-400/30 disabled:opacity-70">
+                      {isSaving ? <span className="animate-pulse">Запись...</span> : <><Icons.Save /> {saveMessage || 'Сохранить результаты'}</>}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-6">
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="bg-slate-800 rounded-xl p-4 border border-slate-700 text-center shadow-sm">
+                    <p className="text-[10px] text-slate-400 uppercase tracking-wider font-bold mb-1">Тренировок</p>
+                    <p className="text-xl sm:text-2xl font-black text-white">{macroStats.totalWorkouts}</p>
+                  </div>
+                  <div className="bg-slate-800 rounded-xl p-4 border border-slate-700 text-center shadow-sm">
+                    <p className="text-[10px] text-slate-400 uppercase tracking-wider font-bold mb-1">Ср. Тоннаж</p>
+                    <p className="text-xl sm:text-2xl font-black text-blue-400">{macroStats.avgTonnage} <span className="text-xs font-medium text-slate-500">кг</span></p>
+                  </div>
+                  <div className="bg-slate-800 rounded-xl p-4 border border-slate-700 text-center shadow-sm">
+                    <p className="text-[10px] text-slate-400 uppercase tracking-wider font-bold mb-1">Всего вес</p>
+                    <p className="text-xl sm:text-2xl font-black text-indigo-400">{(macroStats.totalTonnage / 1000).toFixed(1)} <span className="text-xs font-medium text-slate-500">т</span></p>
+                  </div>
+                </div>
+
+                <div className="space-y-4">
+                  {Object.keys(exerciseStats).length === 0 ? (
+                    <div className="text-center text-slate-500 py-12 bg-slate-800 rounded-xl border border-slate-700">Нет данных для графиков</div>
+                  ) : (
+                    Object.entries(exerciseStats).map(([name, { data, trend }]) => {
+                      if (data.length < 1) return null;
+                      const isPositive = trend > 0;
+                      return (
+                        <div key={name} className="bg-slate-800 rounded-xl p-5 border border-slate-700 shadow-sm">
+                          <div className="flex justify-between items-start">
+                            <div>
+                              <h4 className="text-lg font-bold text-slate-200 mb-1">{name}</h4>
+                              <p className="text-sm text-slate-400">Последний результат: <span className="font-bold text-white">{data[data.length-1].volume} кг</span></p>
+                            </div>
+                            {trend !== 0 && (
+                              <span className={`px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 ${isPositive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
+                                {isPositive ? '+' : ''}{trend}% {isPositive ? '📈' : '📉'}
+                              </span>
+                            )}
+                          </div>
+                          <SvgAreaChart data={data} />
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    }
+
+    const root = createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
+
+
